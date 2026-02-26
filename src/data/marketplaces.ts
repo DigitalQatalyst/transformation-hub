@@ -87,9 +87,9 @@ export const marketplaces: Marketplace[] = [
     icon: Hammer,
     name: "DTMP Solution Build",
     description:
-      "Ready-to-deploy implementation guides with application integration patterns",
-    features: ["Implementation Guides", "Code Samples", "Integration Patterns"],
-    serviceCount: 14,
+      "Deploy pre-built solutions or request custom builds from expert delivery teams - 24 pre-configured solutions available",
+    features: ["Pre-Built Solutions", "Custom Builds", "Delivery Teams", "Build Tracking"],
+    serviceCount: 24,
     route: "/marketplaces/solution-build",
   },
 

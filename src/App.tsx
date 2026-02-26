@@ -25,6 +25,10 @@ import PortfolioDetailPage from "./pages/PortfolioDetailPage";
 import NotFound from "./pages/NotFound";
 import DigitalIntelligencePage from "./pages/DigitalIntelligencePage";
 import DigitalIntelligenceDetailPage from "./pages/DigitalIntelligenceDetailPage";
+import SolutionBuildServicePage from "./pages/solutionBuild/SolutionBuildServicePage";
+import BuildRequestWizard from "./pages/solutionBuild/BuildRequestWizard";
+import PreBuiltCatalog from "./pages/solutionBuild/PreBuiltCatalog";
+import PreBuiltSolutionDetail from "./pages/solutionBuild/PreBuiltSolutionDetail";
 
 const queryClient = new QueryClient();
 
@@ -74,6 +78,13 @@ const App = () => (
           {/* Solution Build marketplace */}
           <Route path="/marketplaces/solution-build" element={<SolutionBuildPage />} />
           <Route path="/marketplaces/solution-build/:id" element={<SolutionBuildDetailPage />} />
+          
+          {/* Solution Build Service Hub (Stage 2) */}
+          <Route path="/stage2/build" element={<SolutionBuildServicePage />} />
+          <Route path="/stage2/build/:id" element={<SolutionBuildServicePage />} />
+          <Route path="/stage2/build/request" element={<BuildRequestWizard />} />
+          <Route path="/stage2/build/catalog" element={<PreBuiltCatalog />} />
+          <Route path="/stage2/build/catalog/:id" element={<PreBuiltSolutionDetail />} />
           
           {/* Support Services marketplace */}
           <Route path="/marketplaces/support-services" element={<SupportServicesPage />} />
