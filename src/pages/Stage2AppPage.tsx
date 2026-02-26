@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { 
   ArrowLeft, 
@@ -20,19 +20,45 @@ import {
   Activity,
   Shield,
   Cloud,
-  Menu,
-  X,
   ChevronLeft,
   ChevronRight,
   BookOpen,
-  CheckCircle,
-  Award
+  Search,
+  Filter,
+  SlidersHorizontal,
+  ArrowUpDown,
+  Clock,
+  X,
+  ChevronDown,
+  ChevronUp,
+  CheckCircle2,
+  Circle,
+  AlertCircle,
+  MessageSquare,
+  Download,
+  ExternalLink,
+  Calendar,
+  User
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { applicationPortfolio } from "@/data/portfolio";
 import PortfolioHealthDashboard from "@/components/portfolio/PortfolioHealthDashboard";
 import { enrolledCourses } from "@/data/learning";
 import { CourseDetailView } from "@/components/learning";
+import { buildRequests, type BuildRequest, deliveryTeams } from "@/data/solutionBuild";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+
+type ViewTab = 'my-requests';
+type SortOption = 'date-desc' | 'date-asc' | 'priority' | 'progress';
 
 interface LocationState {
   marketplace?: string;
@@ -40,6 +66,7 @@ interface LocationState {
   cardId?: string;
   serviceName?: string;
   action?: string;
+  autoSelectMyRequests?: boolean;
 }
 
 export default function Stage2AppPage() {
@@ -48,9 +75,10 @@ export default function Stage2AppPage() {
   const state = (location.state as LocationState) || {};
   
   const {
-    marketplace = "portfolio-management",
-    cardId = "portfolio-dashboard",
-    serviceName = "Portfolio Service",
+    marketplace = "solution-build",
+    cardId = "",
+    serviceName = "Solution Build",
+    autoSelectMyRequests = false,
   } = state;
 
   const marketplaceLabel = marketplace
@@ -59,20 +87,7 @@ export default function Stage2AppPage() {
     .join(" ");
 
   // State for navigation
-  const [activeService, setActiveService] = useState(() => {
-    switch (marketplace) {
-      case "portfolio-management":
-        return "Portfolio Management";
-      case "learning-center":
-        return "Learning Center";
-      case "blueprints":
-        return "Design Blueprints";
-      case "templates":
-        return "AI DocWriter";
-      default:
-        return "Overview";
-    }
-  });
+  const [activeService, setActiveService] = useState("Solution Build");
   
   const [activeSubService, setActiveSubService] = useState<string | null>(() => {
     // Auto-select the specific service if coming from a portfolio or learning center card
@@ -82,9 +97,274 @@ export default function Stage2AppPage() {
     return null;
   });
 
+  // Solution Build state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedRequest, setSelectedRequest] = useState<BuildRequest | null>(null);
+  const [activeTab, setActiveTab] = useState<ViewTab>('my-requests');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [priorityFilter, setPriorityFilter] = useState<string>('all');
+  const [teamFilter, setTeamFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('date-desc');
+  const [showFilters, setShowFilters] = useState(false);
+  const [solutionBuildView, setSolutionBuildView] = useState('overview');
+  const [allBuildRequests, setAllBuildRequests] = useState<BuildRequest[]>(buildRequests);
+  
+  // Collapsible sections state
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    businessNeed: true,
+    progress: true,
+    communication: true,
+    deliverables: true
+  });
+
+  const toggleSection = (section: string) => {
+    setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
+  };
+
+  // Load build requests from localStorage
+  useEffect(() => {
+    const storedRequests = JSON.parse(localStorage.getItem('buildRequests') || '[]');
+    setAllBuildRequests([...storedRequests, ...buildRequests]);
+  }, []);
+
   // Collapsible sidebar states
   const [leftSidebarCollapsed, setLeftSidebarCollapsed] = useState(false);
   const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState(false);
+
+  // Solution Build filter and sort logic
+  const filteredAndSortedRequests = useMemo(() => {
+    // Always filter to current user's requests only
+    let filtered = allBuildRequests.filter(req => req.requestedBy === 'Sarah Johnson' || req.requestedBy === 'Current User');
+
+    if (searchQuery) {
+      filtered = filtered.filter(req =>
+        req.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        req.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        req.department.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+
+    if (statusFilter !== 'all') {
+      filtered = filtered.filter(req => req.status === statusFilter);
+    }
+
+    if (typeFilter !== 'all') {
+      filtered = filtered.filter(req => req.type === typeFilter);
+    }
+
+    if (priorityFilter !== 'all') {
+      filtered = filtered.filter(req => req.priority === priorityFilter);
+    }
+
+    if (teamFilter !== 'all') {
+      filtered = filtered.filter(req => req.assignedTeam === teamFilter);
+    }
+
+    const sorted = [...filtered].sort((a, b) => {
+      switch (sortBy) {
+        case 'date-desc':
+          return new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime();
+        case 'date-asc':
+          return new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime();
+        case 'priority': {
+          const priorityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
+          return priorityOrder[a.priority] - priorityOrder[b.priority];
+        }
+        case 'progress':
+          return b.progress - a.progress;
+        default:
+          return 0;
+      }
+    });
+
+    return sorted;
+  }, [searchQuery, activeTab, statusFilter, typeFilter, priorityFilter, teamFilter, sortBy, allBuildRequests]);
+
+  const activeFiltersCount = [statusFilter, typeFilter, priorityFilter, teamFilter].filter(f => f !== 'all').length;
+
+  const clearFilters = () => {
+    setStatusFilter('all');
+    setTypeFilter('all');
+    setPriorityFilter('all');
+    setTeamFilter('all');
+  };
+
+  const getStatusColor = (status: BuildRequest['status']) => {
+    const colors = {
+      'intake': 'bg-gray-100 text-gray-700',
+      'triage': 'bg-blue-100 text-blue-700',
+      'queue': 'bg-yellow-100 text-yellow-700',
+      'in-progress': 'bg-purple-100 text-purple-700',
+      'testing': 'bg-orange-100 text-orange-700',
+      'deployed': 'bg-green-100 text-green-700',
+      'closed': 'bg-gray-100 text-gray-500'
+    };
+    return colors[status];
+  };
+
+  const getPriorityColor = (priority: BuildRequest['priority']) => {
+    const colors = {
+      'critical': 'text-red-600',
+      'high': 'text-orange-600',
+      'medium': 'text-yellow-600',
+      'low': 'text-gray-600'
+    };
+    return colors[priority];
+  };
+
+  const getPhaseIcon = (status: string) => {
+    if (status === 'completed') return <CheckCircle2 className="w-5 h-5 text-green-600" />;
+    if (status === 'in-progress') return <Circle className="w-5 h-5 text-blue-600 fill-blue-600" />;
+    return <Circle className="w-5 h-5 text-gray-300" />;
+  };
+
+  const getStageSpecificCard = (request: BuildRequest) => {
+    switch (request.status) {
+      case 'intake':
+        return (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-blue-600 mt-0.5" />
+              <div>
+                <h3 className="font-semibold text-blue-900 mb-1">Request Received</h3>
+                <p className="text-sm text-blue-700">Your request is under review. The TO team will assess it within 2 business days.</p>
+              </div>
+            </div>
+          </div>
+        );
+      
+      case 'triage':
+        return request.toAssessment ? (
+          <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-6">
+            <div className="flex items-start gap-3 mb-3">
+              <Activity className="w-5 h-5 text-purple-600 mt-0.5" />
+              <div className="flex-1">
+                <h3 className="font-semibold text-purple-900 mb-1">Under Assessment</h3>
+                <p className="text-sm text-purple-700 mb-3">The TO team is evaluating your request.</p>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <span className="text-purple-600 font-medium">Estimated Timeline:</span>
+                    <p className="text-purple-900">{request.toAssessment.estimatedEffort} weeks</p>
+                  </div>
+                  <div>
+                    <span className="text-purple-600 font-medium">Recommended Team:</span>
+                    <p className="text-purple-900 capitalize">{request.toAssessment.recommendedTeam.replace('team-', 'Team ')}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null;
+      
+      case 'queue':
+        return (
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
+            <div className="flex items-start gap-3">
+              <Clock className="w-5 h-5 text-yellow-600 mt-0.5" />
+              <div className="flex-1">
+                <h3 className="font-semibold text-yellow-900 mb-1">Approved & Queued</h3>
+                <p className="text-sm text-yellow-700 mb-3">Your request has been approved and assigned to {request.assignedTeam?.replace('team-', 'Team ')}.</p>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  {request.queuePosition && (
+                    <div>
+                      <span className="text-yellow-600 font-medium">Queue Position:</span>
+                      <p className="text-yellow-900">#{request.queuePosition}</p>
+                    </div>
+                  )}
+                  {request.estimatedDelivery && (
+                    <div>
+                      <span className="text-yellow-600 font-medium">Estimated Delivery:</span>
+                      <p className="text-yellow-900">{new Date(request.estimatedDelivery).toLocaleDateString()}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      
+      case 'in-progress':
+        return (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+            <div className="flex items-start gap-3">
+              <Rocket className="w-5 h-5 text-blue-600 mt-0.5" />
+              <div className="flex-1">
+                <h3 className="font-semibold text-blue-900 mb-1">Active Development</h3>
+                {request.currentSprint ? (
+                  <>
+                    <p className="text-sm text-blue-700 mb-3">{request.currentSprint.name} in progress</p>
+                    <div className="space-y-2 text-sm">
+                      <div>
+                        <span className="text-blue-600 font-medium">Sprint Goals:</span>
+                        <ul className="list-disc list-inside text-blue-900 mt-1">
+                          {request.currentSprint.goals.map((goal, idx) => (
+                            <li key={idx}>{goal}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-blue-600 font-medium">Progress:</span>
+                        <div className="flex-1 bg-blue-200 rounded-full h-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full" 
+                            style={{ width: `${(request.currentSprint.completedStoryPoints / request.currentSprint.totalStoryPoints) * 100}%` }}
+                          />
+                        </div>
+                        <span className="text-blue-900">{request.currentSprint.completedStoryPoints}/{request.currentSprint.totalStoryPoints}</span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-sm text-blue-700">Team is actively working on your solution.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      
+      case 'testing':
+        return (
+          <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 mb-6">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-orange-600 mt-0.5" />
+              <div className="flex-1">
+                <h3 className="font-semibold text-orange-900 mb-1">Testing Phase</h3>
+                <p className="text-sm text-orange-700 mb-3">Your solution is being tested and prepared for deployment.</p>
+                {request.estimatedDelivery && (
+                  <div className="text-sm">
+                    <span className="text-orange-600 font-medium">Expected Deployment:</span>
+                    <p className="text-orange-900">{new Date(request.estimatedDelivery).toLocaleDateString()}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      
+      case 'deployed':
+        return (
+          <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-6">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-green-600 mt-0.5" />
+              <div className="flex-1">
+                <h3 className="font-semibold text-green-900 mb-2">🎉 Solution Deployed!</h3>
+                <p className="text-sm text-green-700 mb-3">Your solution is now live and ready to use.</p>
+                {request.createdAppId && (
+                  <Button size="sm" className="bg-green-600 hover:bg-green-700">
+                    <ExternalLink className="w-4 h-4 mr-2" />
+                    Launch Solution
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      
+      default:
+        return null;
+    }
+  };
 
   // Portfolio Management sub-services - Use actual application portfolio services
   const portfolioSubServices = applicationPortfolio.map(service => ({
@@ -133,7 +413,15 @@ export default function Stage2AppPage() {
 
   const handleServiceClick = (service: string) => {
     setActiveService(service);
-    setActiveSubService(null); // Reset sub-service when switching main service
+    setActiveSubService(null);
+    // Reset Solution Build state when switching services
+    if (service !== "Solution Build") {
+      setSelectedRequest(null);
+      setSearchQuery("");
+      setActiveTab('all');
+      clearFilters();
+      setSolutionBuildView('overview');
+    }
   };
 
   const handleSubServiceClick = (subServiceId: string) => {
@@ -253,6 +541,15 @@ export default function Stage2AppPage() {
               {!leftSidebarCollapsed && "Digital Intelligence"}
             </button>
             
+            <button 
+              onClick={() => handleServiceClick("Solution Build")}
+              className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-lg ${isActiveService("Solution Build")}`}
+              title="Solution Build"
+            >
+              <Rocket className="w-4 h-4 flex-shrink-0" />
+              {!leftSidebarCollapsed && "Solution Build"}
+            </button>
+            
             {/* Analytics Section */}
             {!leftSidebarCollapsed && (
               <div className="pt-4">
@@ -306,11 +603,11 @@ export default function Stage2AppPage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => navigate(`/marketplaces/${marketplace}`)}
+                  onClick={() => activeService === "Solution Build" ? navigate('/marketplaces/solution-build') : navigate(`/marketplaces/${marketplace}`)}
                   className="text-gray-600 hover:text-gray-900"
                 >
                   <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back to {marketplaceLabel}
+                  {activeService === "Solution Build" ? "Back to Marketplace" : `Back to ${marketplaceLabel}`}
                 </Button>
                 <Button
                   variant="ghost"
@@ -401,6 +698,35 @@ export default function Stage2AppPage() {
                     </div>
                   </div>
                 </div>
+              ) : activeService === "Solution Build" ? (
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="text-sm font-medium text-gray-900 mb-3">Quick Actions</h3>
+                    <div className="space-y-2">
+                      <Button 
+                        variant="outline"
+                        size="sm" 
+                        className="w-full justify-start"
+                        onClick={() => navigate('/marketplaces/solution-build')}
+                      >
+                        <FileText className="w-4 h-4 mr-2" />
+                        Browse Solutions
+                      </Button>
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <h3 className="text-sm font-medium text-gray-900 mb-3">My Requests</h3>
+                    <div className="bg-gray-50 rounded-lg p-3 border border-gray-200">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-gray-600">Total Requests</span>
+                        <Badge variant="secondary">
+                          {allBuildRequests.filter(req => req.requestedBy === 'Sarah Johnson' || req.requestedBy === 'Current User').length}
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               ) : activeService === "Overview" ? (
                 <div className="space-y-4">
                   <div>
@@ -463,7 +789,7 @@ export default function Stage2AppPage() {
                       : activeService === "Learning Center"
                       ? learningSubServices.find(s => s.id === activeSubService)?.name
                       : activeService)
-                    : activeService
+                    : activeService === "Solution Build" ? "My Build Requests" : activeService
                   }
                 </h2>
                 <p className="text-sm text-gray-500">
@@ -473,7 +799,9 @@ export default function Stage2AppPage() {
                       : activeService === "Learning Center"
                       ? learningSubServices.find(s => s.id === activeSubService)?.description
                       : `${activeService} • Service Hub`)
-                    : `${activeService} • Service Hub`
+                    : activeService === "Solution Build" 
+                      ? `${allBuildRequests.filter(req => req.requestedBy === 'Sarah Johnson' || req.requestedBy === 'Current User').length} active requests`
+                      : `${activeService} • Service Hub`
                   }
                 </p>
               </div>
@@ -596,6 +924,313 @@ export default function Stage2AppPage() {
                 return <CourseDetailView course={course} />;
               })()}
             </div>
+          ) : activeService === "Solution Build" ? (
+            <div className="h-full flex flex-col">
+              <div className="flex-1 flex overflow-hidden">
+                  <div className="w-96 bg-white border-r border-gray-200 flex flex-col">
+                    <div className="p-4 border-b flex-shrink-0">
+                      <div className="relative mb-3">
+                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Input placeholder="Search requests..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9 h-9" />
+                      </div>
+
+                      <Button variant="ghost" size="sm" onClick={() => setShowFilters(!showFilters)} className="h-7 px-2 text-xs">
+                        <SlidersHorizontal className="w-3.5 h-3.5 mr-1" />Filters {activeFiltersCount > 0 && `(${activeFiltersCount})`}
+                      </Button>
+                      {showFilters && (
+                        <div className="mt-2 space-y-2">
+                          <Select value={statusFilter} onValueChange={setStatusFilter}>
+                            <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All Statuses</SelectItem>
+                              <SelectItem value="intake">Intake</SelectItem>
+                              <SelectItem value="in-progress">In Progress</SelectItem>
+                              <SelectItem value="deployed">Deployed</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 overflow-y-auto">
+                      {filteredAndSortedRequests.length === 0 ? (
+                        <div className="p-6 text-center text-gray-500"><p className="text-sm">No requests found</p></div>
+                      ) : (
+                        <div className="divide-y">
+                          {filteredAndSortedRequests.map((request) => (
+                            <button key={request.id} onClick={() => setSelectedRequest(request)} className={`w-full p-4 text-left hover:bg-gray-50 ${selectedRequest?.id === request.id ? 'bg-orange-50 border-l-4 border-orange-600' : ''}`}>
+                              <div className="flex items-start justify-between mb-2">
+                                <h4 className="font-medium text-sm text-gray-900 truncate flex-1">{request.name}</h4>
+                                <span className={`ml-2 px-2 py-0.5 text-xs rounded-full ${getStatusColor(request.status)}`}>{request.status}</span>
+                              </div>
+                              <p className="text-xs text-gray-500">{request.id} • {request.department}</p>
+                              <div className="mt-2">
+                                <Progress value={request.progress} className="h-1.5" />
+                                <p className="text-xs text-gray-500 mt-1">{request.progress}% complete</p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex-1 flex flex-col">
+                    {selectedRequest ? (
+                      <>
+                        <div className="bg-white border-b px-6 py-4">
+                          <div className="flex items-center gap-3 mb-2">
+                            <h2 className="text-xl font-semibold">{selectedRequest.name}</h2>
+                            <span className={`px-2 py-1 text-xs rounded-full ${getStatusColor(selectedRequest.status)}`}>{selectedRequest.status}</span>
+                          </div>
+                          <p className="text-sm text-gray-500">{selectedRequest.id} • {selectedRequest.department} • Submitted {new Date(selectedRequest.submittedAt).toLocaleDateString()}</p>
+                          <div className="mt-3">
+                            <Progress value={selectedRequest.progress} className="h-2" />
+                          </div>
+                        </div>
+                        <div className="flex-1 overflow-y-auto p-6">
+                          <div className="max-w-4xl space-y-6">
+                            {/* Quick Stats */}
+                            <div className="grid grid-cols-3 gap-4">
+                              <div className="bg-white rounded-lg border p-4">
+                                <p className="text-sm text-gray-500 mb-1">Progress</p>
+                                <p className="text-2xl font-semibold">{selectedRequest.progress}%</p>
+                              </div>
+                              <div className="bg-white rounded-lg border p-4">
+                                <p className="text-sm text-gray-500 mb-1">Type</p>
+                                <p className="text-lg font-semibold capitalize">{selectedRequest.type}</p>
+                              </div>
+                              <div className="bg-white rounded-lg border p-4">
+                                <p className="text-sm text-gray-500 mb-1">Priority</p>
+                                <p className={`text-lg font-semibold capitalize ${getPriorityColor(selectedRequest.priority)}`}>{selectedRequest.priority}</p>
+                              </div>
+                            </div>
+
+                            {/* Stage-Specific Card */}
+                            {getStageSpecificCard(selectedRequest)}
+
+                            {/* Business Need Section */}
+                            <div className="bg-white rounded-lg border">
+                              <button
+                                onClick={() => toggleSection('businessNeed')}
+                                className="w-full flex items-center justify-between p-4 hover:bg-gray-50"
+                              >
+                                <h3 className="font-semibold text-gray-900">Business Need</h3>
+                                {expandedSections.businessNeed ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                              </button>
+                              {expandedSections.businessNeed && (
+                                <div className="px-4 pb-4 border-t">
+                                  <p className="text-sm text-gray-700 mt-4">{selectedRequest.businessNeed}</p>
+                                  <div className="grid grid-cols-2 gap-4 mt-4 text-sm">
+                                    {selectedRequest.targetDate && (
+                                      <div>
+                                        <span className="text-gray-500">Target Date:</span>
+                                        <p className="font-medium">{new Date(selectedRequest.targetDate).toLocaleDateString()}</p>
+                                      </div>
+                                    )}
+                                    {selectedRequest.assignedTeam && (
+                                      <div>
+                                        <span className="text-gray-500">Assigned Team:</span>
+                                        <p className="font-medium capitalize">{selectedRequest.assignedTeam.replace('team-', 'Team ')}</p>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Progress & Timeline Section */}
+                            {selectedRequest.status !== 'intake' && (
+                              <div className="bg-white rounded-lg border">
+                                <button
+                                  onClick={() => toggleSection('progress')}
+                                  className="w-full flex items-center justify-between p-4 hover:bg-gray-50"
+                                >
+                                  <h3 className="font-semibold text-gray-900">Progress & Timeline</h3>
+                                  {expandedSections.progress ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                                </button>
+                                {expandedSections.progress && (
+                                  <div className="px-4 pb-4 border-t">
+                                    <div className="space-y-3 mt-4">
+                                      {selectedRequest.phases.map((phase) => (
+                                        <div key={phase.id} className="flex items-start gap-3">
+                                          {getPhaseIcon(phase.status)}
+                                          <div className="flex-1">
+                                            <div className="flex items-center justify-between mb-1">
+                                              <span className="font-medium text-sm">{phase.name}</span>
+                                              <span className="text-sm text-gray-500">{phase.progress}%</span>
+                                            </div>
+                                            {phase.progress > 0 && (
+                                              <div className="w-full bg-gray-200 rounded-full h-1.5">
+                                                <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${phase.progress}%` }} />
+                                              </div>
+                                            )}
+                                            {phase.tasks && phase.tasks.length > 0 && (
+                                              <div className="mt-2 space-y-1">
+                                                {phase.tasks.map((task) => (
+                                                  <div key={task.id} className="flex items-center gap-2 text-xs text-gray-600">
+                                                    {task.completed ? (
+                                                      <CheckCircle2 className="w-3 h-3 text-green-600" />
+                                                    ) : (
+                                                      <Circle className="w-3 h-3 text-gray-400" />
+                                                    )}
+                                                    <span>{task.title}</span>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            )}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Communication Section */}
+                            {(selectedRequest.messages.length > 0 || selectedRequest.blockers.length > 0) && (
+                              <div className="bg-white rounded-lg border">
+                                <button
+                                  onClick={() => toggleSection('communication')}
+                                  className="w-full flex items-center justify-between p-4 hover:bg-gray-50"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <h3 className="font-semibold text-gray-900">Team & Communication</h3>
+                                    {selectedRequest.blockers.length > 0 && (
+                                      <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">
+                                        {selectedRequest.blockers.length} blocker{selectedRequest.blockers.length > 1 ? 's' : ''}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {expandedSections.communication ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                                </button>
+                                {expandedSections.communication && (
+                                  <div className="px-4 pb-4 border-t">
+                                    {/* Blockers */}
+                                    {selectedRequest.blockers.length > 0 && (
+                                      <div className="mt-4">
+                                        <h4 className="text-sm font-semibold text-gray-900 mb-2">Active Blockers</h4>
+                                        {selectedRequest.blockers.map((blocker) => (
+                                          <div key={blocker.id} className="bg-red-50 border border-red-200 rounded-lg p-3 mb-2">
+                                            <div className="flex items-start gap-2">
+                                              <AlertCircle className="w-4 h-4 text-red-600 mt-0.5" />
+                                              <div className="flex-1">
+                                                <p className="font-medium text-sm text-red-900">{blocker.title}</p>
+                                                <p className="text-xs text-red-700 mt-1">{blocker.description}</p>
+                                                <div className="flex items-center gap-3 mt-2 text-xs text-red-600">
+                                                  <span>Impact: {blocker.impact}</span>
+                                                  <span>•</span>
+                                                  <span>Owner: {blocker.owner}</span>
+                                                </div>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {/* Messages */}
+                                    {selectedRequest.messages.length > 0 && (
+                                      <div className="mt-4">
+                                        <h4 className="text-sm font-semibold text-gray-900 mb-2">Recent Updates</h4>
+                                        <div className="space-y-2">
+                                          {selectedRequest.messages.map((message) => (
+                                            <div key={message.id} className="bg-gray-50 rounded-lg p-3">
+                                              <div className="flex items-start gap-2">
+                                                <MessageSquare className="w-4 h-4 text-gray-400 mt-0.5" />
+                                                <div className="flex-1">
+                                                  <div className="flex items-center gap-2 mb-1">
+                                                    <span className="font-medium text-sm">{message.sender}</span>
+                                                    <span className="text-xs text-gray-500">
+                                                      {new Date(message.timestamp).toLocaleDateString()}
+                                                    </span>
+                                                  </div>
+                                                  <p className="text-sm text-gray-700">{message.content}</p>
+                                                </div>
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Deliverables & Documents Section */}
+                            {(selectedRequest.deliverables.length > 0 || selectedRequest.documents.length > 0) && (
+                              <div className="bg-white rounded-lg border">
+                                <button
+                                  onClick={() => toggleSection('deliverables')}
+                                  className="w-full flex items-center justify-between p-4 hover:bg-gray-50"
+                                >
+                                  <h3 className="font-semibold text-gray-900">Deliverables & Documents</h3>
+                                  {expandedSections.deliverables ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                                </button>
+                                {expandedSections.deliverables && (
+                                  <div className="px-4 pb-4 border-t">
+                                    {/* Deliverables */}
+                                    {selectedRequest.deliverables.length > 0 && (
+                                      <div className="mt-4">
+                                        <h4 className="text-sm font-semibold text-gray-900 mb-2">Expected Deliverables</h4>
+                                        <div className="space-y-2">
+                                          {selectedRequest.deliverables.map((deliverable) => (
+                                            <div key={deliverable.id} className="flex items-center gap-3 p-2 bg-gray-50 rounded">
+                                              {deliverable.completed ? (
+                                                <CheckCircle2 className="w-4 h-4 text-green-600" />
+                                              ) : (
+                                                <Circle className="w-4 h-4 text-gray-400" />
+                                              )}
+                                              <div className="flex-1">
+                                                <p className="text-sm font-medium">{deliverable.name}</p>
+                                                <p className="text-xs text-gray-500">Due: {new Date(deliverable.dueDate).toLocaleDateString()}</p>
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    )}
+
+                                    {/* Documents */}
+                                    {selectedRequest.documents.length > 0 && (
+                                      <div className="mt-4">
+                                        <h4 className="text-sm font-semibold text-gray-900 mb-2">Documents</h4>
+                                        <div className="space-y-2">
+                                          {selectedRequest.documents.map((doc) => (
+                                            <div key={doc.id} className="flex items-center gap-3 p-2 bg-gray-50 rounded hover:bg-gray-100">
+                                              <FileText className="w-4 h-4 text-gray-400" />
+                                              <div className="flex-1">
+                                                <p className="text-sm font-medium">{doc.name}</p>
+                                                <p className="text-xs text-gray-500">
+                                                  Uploaded {new Date(doc.uploadedAt).toLocaleDateString()} by {doc.uploadedBy}
+                                                </p>
+                                              </div>
+                                              <Button size="sm" variant="ghost">
+                                                <Download className="w-4 h-4" />
+                                              </Button>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex-1 flex items-center justify-center">
+                        <div className="text-center">
+                          <Filter className="w-12 h-12 mx-auto mb-3 text-gray-400" />
+                          <p className="text-gray-500">Select a request to view details</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+            </div>
           ) : (
             <div className="p-6">
               <div className="bg-white rounded-lg border border-gray-200 h-full flex items-center justify-center">
@@ -609,21 +1244,9 @@ export default function Stage2AppPage() {
                   <p className="text-gray-500 mb-4">
                     {activeService === "Overview" ? 
                       "Welcome to the DTMP Service Hub" :
-                      activeService === "Learning Center" ?
-                      "Select a course from the sidebar to view details and continue learning" :
                       `${activeService} tools and interfaces would be displayed here`
                     }
                   </p>
-                  {activeService === "Portfolio Management" && (
-                    <p className="text-sm text-gray-400">
-                      Select a portfolio service from the sidebar to get started
-                    </p>
-                  )}
-                  {activeService === "Learning Center" && (
-                    <p className="text-sm text-gray-400">
-                      Select a course from the sidebar to get started
-                    </p>
-                  )}
                 </div>
               </div>
             </div>

@@ -15,9 +15,10 @@ interface LoginModalProps {
     serviceName: string;
     action: string;
   };
+  onLoginSuccess?: () => void;
 }
 
-export function LoginModal({ isOpen, onClose, context }: LoginModalProps) {
+export function LoginModal({ isOpen, onClose, context, onLoginSuccess }: LoginModalProps) {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,11 +27,16 @@ export function LoginModal({ isOpen, onClose, context }: LoginModalProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Navigate to Stage 2 with context
-    navigate("/stage2", {
-      state: context,
-    });
     onClose();
+    
+    // Use custom callback if provided, otherwise default to /stage2
+    if (onLoginSuccess) {
+      onLoginSuccess();
+    } else {
+      navigate("/stage2", {
+        state: context,
+      });
+    }
   };
 
   const handleOverlayClick = (e: React.MouseEvent) => {

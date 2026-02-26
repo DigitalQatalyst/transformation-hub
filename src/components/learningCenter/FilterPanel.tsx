@@ -55,6 +55,11 @@ const filterLabels: Record<string, string> = {
   experienceLevel: "Experience Level",
   engagementDuration: "Engagement Duration",
   industrySpecialization: "Industry Specialization",
+  // Solution Build-specific filters
+  timeline: "Timeline",
+  cost: "Cost Range",
+  complexity: "Complexity",
+  popularity: "Popularity",
 };
 
 export function FilterPanel({
